@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Us">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#5B3FA0">
+<title>Us</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;700&display=swap">
+<style>
+:root{--bg:#F3EEF6;--panel:#fff;--ink:#2A2236;--muted:#7C7189;--me:#5B3FA0;--her:#fff;--her-ink:#2A2236;--accent:#F0685C;--line:#E4DCEC;--field:#EFE9F4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1B1626;--panel:#251E33;--ink:#F1EBF7;--muted:#A397B3;--me:#7B5CD0;--her:#33294A;--her-ink:#F1EBF7;--accent:#FF7F72;--line:#352C47;--field:#2F2640;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:520px;height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.hide{display:none!important}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.title{flex:1}.title b{display:block;font-size:17px}.title span{font-size:12.5px;color:var(--muted)}
+.link{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:6px}
+#log{flex:1;overflow-y:auto;padding:16px 14px 8px;display:flex;flex-direction:column;gap:3px}
+.row{display:flex;flex-direction:column;max-width:78%}
+.row.mine{align-self:flex-end;align-items:flex-end}.row.theirs{align-self:flex-start;align-items:flex-start}
+.row.gap{margin-top:8px}
+.bubble{position:relative;padding:9px 14px;border-radius:20px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;user-select:none;-webkit-user-select:none}
+.mine .bubble{background:var(--me);color:#fff;border-bottom-right-radius:6px}
+.theirs .bubble{background:var(--her);color:var(--her-ink);border:1px solid var(--line);border-bottom-left-radius:6px}
+.heart{position:absolute;bottom:-9px;font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:0 5px;line-height:20px}
+.mine .heart{left:-8px}.theirs .heart{right:-8px}
+.meta{font-size:11.5px;color:var(--muted);margin:5px 4px 0}
+.empty{margin:auto;text-align:center;color:var(--muted);font-size:15px;padding:20px}
+form.composer{display:flex;align-items:flex-end;gap:8px;padding:8px 12px 12px;background:var(--panel);border-top:1px solid var(--line)}
+textarea,input{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:20px;padding:10px 14px}
+textarea{flex:1;resize:none;max-height:110px;line-height:1.3}
+.send{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:18px;cursor:pointer}
+.send:disabled{opacity:.4}
+textarea:focus-visible,input:focus-visible,.send:focus-visible,.link:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#login{margin:auto;width:100%;padding:28px;display:flex;flex-direction:column;gap:12px}
+#login h1{margin:0 0 4px;font-size:34px}
+#login p{margin:0 0 10px;color:var(--muted)}
+.btn{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:16px;border-radius:20px;padding:12px;cursor:pointer}
+#err{color:var(--accent);font-size:14px;min-height:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <form id="login" class="hide">
+    <h1>Us</h1>
+    <p>Just the two of us.</p>
+    <input id="em" type="email" placeholder="Email" autocomplete="username" autocapitalize="none" required>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Log in</button>
+    <div id="err" role="alert"></div>
+  </form>
+  <div id="chat" class="hide" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <header>
+      <div class="title"><b>Us</b><span>Only the two of you</span></div>
+      <button class="link" id="out" type="button">Log out</button>
+    </header>
+    <div id="log" aria-live="polite"></div>
+    <form class="composer" id="form">
+      <textarea id="box" rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Send message" disabled>&#8593;</button>
+    </form>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+var sb=supabase.createClient("https://sivneswsdgoqcitrggca.supabase.co","sb_publishable_EafuZqZ9RTf6gJGx67tjGg_QyhwV7VW");
+var me=null,msgs=[],chan=null;
+var $=function(id){return document.getElementById(id)};
+var log=$("log"),box=$("box"),send=$("send");
+
+function show(loggedIn){
+  $("login").classList.toggle("hide",loggedIn);
+  $("chat").classList.toggle("hide",!loggedIn);
+}
+function fmt(s){
+  var d=new Date(s),h=d.getHours()%12||12,m=("0"+d.getMinutes()).slice(-2);
+  var t=h+":"+m+" "+(d.getHours()<12?"AM":"PM");
+  return d.toDateString()===new Date().toDateString()?t:d.toLocaleDateString([],{month:"short",day:"numeric"})+", "+t;
+}
+function render(){
+  var stick=log.scrollTop+log.clientHeight>=log.scrollHeight-80;
+  log.innerHTML="";
+  if(!msgs.length){log.innerHTML='<div class="empty">No messages yet. Say hi.</div>';return}
+  msgs.forEach(function(m,i){
+    var mine=m.sender===me,prev=msgs[i-1],next=msgs[i+1];
+    var row=document.createElement("div");
+    row.className="row "+(mine?"mine":"theirs")+(prev&&prev.sender!==m.sender?" gap":"");
+    var b=document.createElement("div");b.className="bubble";b.textContent=m.body;
+    b.addEventListener("dblclick",function(){toggleHeart(m)});
+    var last=0;b.addEventListener("touchend",function(){var n=Date.now();if(n-last<300)toggleHeart(m);last=n});
+    if(m.hearted){var h=document.createElement("span");h.className="heart";h.textContent="\u2764\uFE0F";b.appendChild(h)}
+    row.appendChild(b);
+    if(!next||next.sender!==m.sender){var t=document.createElement("div");t.className="meta";t.textContent=fmt(m.created_at);row.appendChild(t)}
+    log.appendChild(row);
+  });
+  if(stick)log.scrollTop=log.scrollHeight;
+}
+function toggleHeart(m){
+  m.hearted=!m.hearted;render();
+  sb.from("messages").update({hearted:m.hearted}).eq("id",m.id).then(function(r){if(r.error){m.hearted=!m.hearted;render()}});
+}
+async function load(){
+  var r=await sb.from("messages").select("*").order("created_at",{ascending:true}).limit(300);
+  msgs=r.data||[];render();log.scrollTop=log.scrollHeight;
+}
+function listen(){
+  if(chan)sb.removeChannel(chan);
+  chan=sb.channel("us").on("postgres_changes",{event:"*",schema:"public",table:"messages"},function(p){
+    if(p.eventType==="INSERT"){
+      if(!msgs.some(function(x){return x.id===p.new.id}))msgs=msgs.filter(function(x){return !x.pending}).concat([p.new]);
+    }else if(p.eventType==="UPDATE"){
+      msgs=msgs.map(function(x){return x.id===p.new.id?p.new:x});
+    }
+    render();log.scrollTop=log.scrollHeight;
+  }).subscribe();
+}
+async function start(session){
+  if(!session){show(false);return}
+  me=session.user.id;show(true);await load();listen();
+}
+$("login").addEventListener("submit",async function(e){
+  e.preventDefault();$("err").textContent="";
+  var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+  if(r.error){$("err").textContent="That email or password didn’t work. Try again.";return}
+  $("pw").value="";start(r.data.session);
+});
+$("out").onclick=async function(){await sb.auth.signOut();if(chan)sb.removeChannel(chan);msgs=[];show(false)};
+box.addEventListener("input",function(){send.disabled=!box.value.trim();box.style.height="auto";box.style.height=Math.min(box.scrollHeight,110)+"px"});
+$("form").addEventListener("submit",async function(e){
+  e.preventDefault();var t=box.value.trim();if(!t)return;
+  box.value="";box.style.height="auto";send.disabled=true;
+  var r=await sb.from("messages").insert({body:t}).select().single();
+  if(r.error){box.value=t;send.disabled=false;alert("Couldn’t send. Check your connection and try again.");return}
+  if(!msgs.some(function(x){return x.id===r.data.id}))msgs.push(r.data);
+  render();log.scrollTop=log.scrollHeight;
+});
+sb.auth.getSession().then(function(r){start(r.data.session)});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&me)load()});
+</script>
+</body>
+</html>
